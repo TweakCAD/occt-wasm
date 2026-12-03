@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 60
     container:
       # The OCCT libraries and toolchain, pinned by digest.
-      image: ghcr.io/andymai/occt-wasm-builder@sha256:15e935ea4c2d5dece5653f5440bd764fa9b57c70a9760b6a3530f6fcb5865f53
+      image: ghcr.io/andymai/occt-wasm-builder@sha256:db72cd15e9af3fd1eff23d8b99bc592cb8f183a1e75579d0004e407245d555eb
     steps:
       # Actions are pinned to full commit SHAs; the comment names the release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,6 +47,19 @@ jobs:
             exit 1
           fi
 
+      # The image bakes the OCCT sources its libraries came from. Compare the inputs
+      # of the library build with the occt submodule the tag pins.
+      - name: Check the builder image's OCCT sources
+        run: |
+          status=0
+          for input in src adm CMakeLists.txt; do
+            diff -rq "/workspace/occt/$input" "occt/$input" || status=1
+          done
+          if [ "$status" -ne 0 ]; then
+            echo "::error::The builder image holds other OCCT sources than the occt submodule"
+            exit 1
+          fi
+
       - name: Link the prebuilt OCCT libraries
         run: |
           cp -r /workspace/occt/build occt/build
@@ -60,8 +73,11 @@ jobs:
       - name: Build
         run: cargo xtask build --release
 
+      # prepack reads the occt submodule pin with git, which refuses a checkout
+      # owned by another user than the container's root.
       - name: Pack
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           cd ts
           npm run build
           cp ../dist/occt-wasm.js ../dist/occt-wasm.wasm dist/
