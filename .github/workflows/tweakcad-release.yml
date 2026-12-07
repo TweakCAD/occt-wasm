@@ -29,8 +29,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     container:
-      # The OCCT libraries and toolchain, pinned by digest.
-      image: ghcr.io/andymai/occt-wasm-builder@sha256:db72cd15e9af3fd1eff23d8b99bc592cb8f183a1e75579d0004e407245d555eb
+      # Our builder image, pinned by digest: upstream's toolchain image with the
+      # OCCT libraries rebuilt from the occt submodule (Dockerfile.tweakcad-builder).
+      # A new OCCT pin needs a new image and this digest.
+      image: ghcr.io/tweakcad/occt-wasm-builder@sha256:08585759e5b500941ea5308188b2b8acd082ccc39056f6623417796d08bd184f
     steps:
       # Actions are pinned to full commit SHAs; the comment names the release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

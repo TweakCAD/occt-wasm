@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1
+# Builder image for the TweakCAD release workflow: upstream's occt-wasm-builder
+# (emsdk, CMake, Ninja, Rust, RapidJSON), pinned by digest, with the OCCT static
+# libraries rebuilt from the occt submodule. Build it from a checkout whose occt
+# submodule is at the commit the release pins:
+#
+#   git submodule update --init occt
+#   docker build -f Dockerfile.tweakcad-builder \
+#     -t ghcr.io/tweakcad/occt-wasm-builder:occt-$(git -C occt rev-parse --short=8 HEAD) .
+#
+# The release workflow runs in the pushed image by digest and checks that the
+# OCCT sources baked into it are the submodule's.
+FROM ghcr.io/andymai/occt-wasm-builder@sha256:db72cd15e9af3fd1eff23d8b99bc592cb8f183a1e75579d0004e407245d555eb
+
+WORKDIR /workspace
+RUN rm -rf /workspace/occt
+
+# OCCT source + build, with the flags of Dockerfile.builder.
+COPY occt/ occt/
+RUN rm -rf occt/build && mkdir -p occt/build && cd occt/build \
+    && emcmake cmake .. \
+        -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_MODULE_FoundationClasses=TRUE \
+        -DBUILD_MODULE_ModelingData=TRUE \
+        -DBUILD_MODULE_ModelingAlgorithms=TRUE \
+        -DBUILD_MODULE_DataExchange=TRUE \
+        -DBUILD_MODULE_ApplicationFramework=TRUE \
+        -DBUILD_MODULE_Visualization=FALSE \
+        -DBUILD_MODULE_Draw=FALSE \
+        -DBUILD_LIBRARY_TYPE=Static \
+        -DUSE_FREETYPE=OFF \
+        -DUSE_RAPIDJSON=ON \
+        -D3RDPARTY_RAPIDJSON_INCLUDE_DIR=/workspace/3rdparty/rapidjson \
+        "-DCMAKE_C_FLAGS=-fwasm-exceptions -O3 -msimd128 -DIGNORE_NO_ATOMICS=1 -DOCCT_NO_PLUGINS" \
+        "-DCMAKE_CXX_FLAGS=-fwasm-exceptions -O3 -msimd128 -DIGNORE_NO_ATOMICS=1 -DOCCT_NO_PLUGINS" \
+        -Wno-dev \
+    && cmake --build . --parallel \
+    && echo "OCCT: $(ls -1 lin32/clang/lib/*.a 2>/dev/null | wc -l) static libs"
