@@ -814,6 +814,8 @@ const char* offsetErrorText(BRepOffset_Error error) {
         return ", an edge cannot be extended";
     case BRepOffset_MixedConnectivity:
         return ", an edge is partly smooth and partly sharp";
+    case BRepOffset_FaceOffsetReversed:
+        return ", the distance is larger than a face's radius and turns it inside out";
     default:
         return "";
     }

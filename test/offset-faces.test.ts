@@ -133,6 +133,14 @@ describe("offsetFaces", () => {
         expect(kernel.getVolume(result)).toBeCloseTo(6000 - Math.PI * 4.2 * 4.2 * 10, 6);
     });
 
+    it("refuses a distance that would close a bore past its axis", () => {
+        const bored = boredBlock();
+        const [bore] = cylinderFaces(bored);
+        expect(() => kernel.offsetFaces(bored, bore, 5, TOL)).toThrow(
+            /larger than a face's radius and turns it inside out/,
+        );
+    });
+
     it("moves the faces tangent to a selected face with it", () => {
         const rounded = roundedBlock();
         const before = kernel.getVolume(rounded);
