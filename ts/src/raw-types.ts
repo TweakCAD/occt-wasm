@@ -412,6 +412,7 @@ export interface OcctRawKernel {
     getCenterOfMass(id: number): EmbindVectorF64;
     getInertia(id: number): EmbindVectorF64;
     containsPoint(id: number, x: number, y: number, z: number, tolerance: number): boolean;
+    containsPoints(id: number, points: EmbindVectorF64, tolerance: number): EmbindVectorI32;
     castRays(id: number, rays: EmbindVectorF64, tolerance: number): EmbindVectorF64;
     getSurfaceCenterOfMass(faceId: number): EmbindVectorF64;
     getLinearCenterOfMass(id: number): EmbindVectorF64;

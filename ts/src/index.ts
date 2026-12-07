@@ -2024,6 +2024,22 @@ export class OcctKernel {
     }
 
     /**
+     * {@link containsPoint} for many points of one solid: whether each lies
+     * inside it or on its boundary within `tolerance`, answer for answer as
+     * `containsPoint` gives it. One classifier is loaded for all the points,
+     * so many points cost one set-up rather than one each.
+     */
+    containsPoints(shape: ShapeHandle, points: readonly Vec3[], tolerance = 1e-7): boolean[] {
+        return wrap("containsPoints", () => {
+            const flat = points.flatMap((p) => [p.x, p.y, p.z]);
+            const inside = this.#withF64(flat, (vec) =>
+                this.#drainVector(this.#raw.containsPoints(shape, vec, tolerance), Int32Array),
+            );
+            return Array.from(inside, (v) => v !== 0);
+        });
+    }
+
+    /**
      * Where each ray first crosses a shape's faces, within `tolerance`, or
      * `null` where it crosses none. One face intersector is loaded for all the
      * rays, so many rays cost one set-up rather than one section of the shape

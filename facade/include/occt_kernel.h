@@ -763,6 +763,7 @@ class OcctKernel {
     std::vector<double> surfaceCurvature(uint32_t faceId, double u, double v);
     std::vector<double> getInertia(uint32_t id);
     bool containsPoint(uint32_t id, double x, double y, double z, double tolerance);
+    std::vector<int> containsPoints(uint32_t id, std::vector<double> points, double tolerance);
     std::vector<double> castRays(uint32_t id, std::vector<double> rays, double tolerance);
 
     // --- Vertex/Surface query ---

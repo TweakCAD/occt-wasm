@@ -3325,6 +3325,42 @@ return state == TopAbs_IN || state == TopAbs_ON;",
         category: "query",
         return_type: ReturnType::Bool,
     },
+    // Classifies many points against one solid with one classifier, loaded
+    // once: containsPoint's answer for each point (1 inside or on the
+    // boundary within the tolerance, 0 outside), without building the
+    // classifier's explorer again for every point. Each point is three values.
+    MethodSpec {
+        name: "containsPoints",
+        kind: MethodKind::CustomBody,
+        params: &[
+            FacadeParam::ShapeId("id"),
+            FacadeParam::VectorDouble("points"),
+            FacadeParam::Double("tolerance"),
+        ],
+        occt_class: "",
+        ctor_args: "",
+        setup_code: "\
+if (points.size() % 3 != 0) {
+    throw std::runtime_error(\"containsPoints: points must hold three values each\");
+}
+BRepClass3d_SolidClassifier classifier;
+classifier.Load(get(id));
+std::vector<int> inside;
+inside.reserve(points.size() / 3);
+for (size_t i = 0; i < points.size(); i += 3) {
+    classifier.Perform(gp_Pnt(points[i], points[i + 1], points[i + 2]), tolerance);
+    const TopAbs_State state = classifier.State();
+    inside.push_back(state == TopAbs_IN || state == TopAbs_ON ? 1 : 0);
+}
+return inside;",
+        includes: &[
+            "BRepClass3d_SolidClassifier.hxx",
+            "gp_Pnt.hxx",
+            "TopAbs_State.hxx",
+        ],
+        category: "query",
+        return_type: ReturnType::VectorInt,
+    },
     // Casts many rays at one shape with one intersector, loaded once. Each ray is
     // six values, an origin and a direction whose length is the ray's: a segment
     // from the origin. Each hit is five values: the distance to the nearest

@@ -4019,6 +4019,26 @@ bool OcctKernel::containsPoint(uint32_t id, double x, double y, double z, double
     }
 }
 
+std::vector<int> OcctKernel::containsPoints(uint32_t id, std::vector<double> points, double tolerance) {
+    try {
+        if (points.size() % 3 != 0) {
+            throw std::runtime_error("containsPoints: points must hold three values each");
+        }
+        BRepClass3d_SolidClassifier classifier;
+        classifier.Load(get(id));
+        std::vector<int> inside;
+        inside.reserve(points.size() / 3);
+        for (size_t i = 0; i < points.size(); i += 3) {
+            classifier.Perform(gp_Pnt(points[i], points[i + 1], points[i + 2]), tolerance);
+            const TopAbs_State state = classifier.State();
+            inside.push_back(state == TopAbs_IN || state == TopAbs_ON ? 1 : 0);
+        }
+        return inside;
+    } catch (const Standard_Failure& e) {
+        throw std::runtime_error(failureMessage("containsPoints", e));
+    }
+}
+
 std::vector<double> OcctKernel::castRays(uint32_t id, std::vector<double> rays, double tolerance) {
     try {
         if (rays.size() % 6 != 0) {
