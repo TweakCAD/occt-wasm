@@ -208,3 +208,65 @@ describe("mass properties on swept and offset faces", () => {
         expectRelative(kernel.getSurfaceArea(grown), surface, 1e-5);
     });
 });
+
+describe("volume of a shell's offset wall", () => {
+    it("integrates a bowl shelled through its top, whose inner wall is an offset of a turned arc", async () => {
+        const { JoinType } = await import(resolve(__dirname, "../ts/src/index.ts"));
+        const p = (x: number, y: number) => ({ x, y, z: 0 });
+        // A flat bottom of radius 30, an R34 wall about (30, 34) bulging out to 64, a rim of radius 60 at
+        // 50. The arc is given by its middle point, as a sketch hands it over.
+        const half = (-Math.PI / 2 + Math.atan2(16, 30)) / 2;
+        const profile = kernel.makeFace(
+            kernel.makeWire([
+                kernel.makeLineEdge(p(0, 0), p(30, 0)),
+                kernel.makeArcEdge(p(30, 0), p(30 + 34 * Math.cos(half), 34 + 34 * Math.sin(half)), p(60, 50)),
+                kernel.makeLineEdge(p(60, 50), p(0, 50)),
+                kernel.makeLineEdge(p(0, 50), p(0, 0)),
+            ]),
+        );
+        const axis = { point: p(0, 0), direction: { x: 0, y: 1, z: 0 } };
+        const bowl = kernel.revolve(profile, axis, 2 * Math.PI);
+        const top = kernel
+            .getSubShapes(bowl, "face")
+            .find((f: number) => kernel.surfaceType(f) === "plane" && Math.abs(kernel.getSurfaceCenterOfMass(f).y - 50) < 1e-9);
+        const shelled = kernel.shell(bowl, [top], 2.5, 1e-3, JoinType.Intersection);
+        const wall = kernel.getSubShapes(shelled, "face").find((f: number) => kernel.surfaceType(f) === "offset");
+        expect(wall).toBeDefined();
+
+        // The solid the kernel built, measured apart from getVolume: the outside turned exactly, less the
+        // inner wall's meridians, each up to the rim at 50, averaged round the axis.
+        const slices = 20000;
+        let outside = 0;
+        for (let i = 0; i < slices; i++) {
+            const y = ((i + 0.5) * 50) / slices;
+            outside += (Math.PI * (30 + Math.sqrt(34 * 34 - (y - 34) ** 2)) ** 2 * 50) / slices;
+        }
+        const uv = kernel.uvBounds(wall);
+        const [meridians, steps] = [8, 16000];
+        let inside = 0;
+        let off = 0;
+        for (let j = 0; j < meridians; j++) {
+            const u = uv.uMin + ((uv.uMax - uv.uMin) * (j + 0.5)) / meridians;
+            let prev: [number, number] | null = null;
+            for (let i = 0; i <= steps; i++) {
+                const q = kernel.pointOnSurface(wall, u, uv.vMin + ((uv.vMax - uv.vMin) * i) / steps);
+                let here: [number, number] = [Math.hypot(q.x, q.z), q.y];
+                off = Math.max(off, Math.abs(Math.hypot(here[0] - 30, here[1] - 34) - 31.5));
+                if (prev && prev[1] < 50) {
+                    if (here[1] > 50) {
+                        const t = (50 - prev[1]) / (here[1] - prev[1]);
+                        here = [prev[0] + t * (here[0] - prev[0]), 50];
+                    }
+                    inside += ((Math.PI * (prev[0] ** 2 + here[0] ** 2)) / 2) * (here[1] - prev[1]) / meridians;
+                }
+                prev = here;
+            }
+        }
+        // What is left (1.6e-6 here) is the outside face's term on its BSpline form, 2e-7 of a term
+        // 5.6 times the shell's volume; the bowl before the shell is 1.7e-7 off for the same reason.
+        expectRelative(kernel.getVolume(shelled), outside - inside, 2e-6);
+        // The wall offset in is not exactly the arc of R31.5 about the same centre: OCCT builds the
+        // offset on its own B-spline form of the turned arc, up to 0.03 mm away.
+        expect(off).toBeLessThan(3e-2);
+    });
+});

@@ -90,6 +90,7 @@
 #include <STEPControl_StepModelType.hxx>
 #include <STEPControl_Writer.hxx>
 #include <ShapeProcess.hxx>
+#include <ShapeUpgrade_ShapeDivideArea.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_ReadLineBuffer.hxx>
@@ -1566,20 +1567,42 @@ bool needsAdaptiveIntegration(const TopoDS_Face& face) {
 // spans the basis curve has, and the error it reports stays near zero: a prism
 // on a 60-span spline came out 10% off (#481). Such a face is integrated on its
 // BSpline form, which is exact for a sweep and approximate for an offset.
-TopoDS_Face withKnotSpans(const TopoDS_Face& face) {
+// A conversion that BRepCheck finds invalid bounds a different region than the
+// face (an offset of a rational surface of revolution, a shell's inner wall,
+// came out 3.5% off and turned a solid's volume 14% high). The face itself is
+// integrated then, in pieces of at most a quarter of its area, which gives the
+// adaptive pass spans to work on (one piece: 1.2e-5 off, four or more: 1e-8).
+std::vector<TopoDS_Face> withKnotSpans(const TopoDS_Face& face) {
     const GeomAbs_SurfaceType type = BRepAdaptor_Surface(face, false).GetType();
     if (isElementarySurface(type) || type == GeomAbs_BSplineSurface ||
         type == GeomAbs_BezierSurface) {
-        return face;
+        return {face};
     }
     try {
         BRepBuilderAPI_NurbsConvert converter(face, false);
-        if (converter.IsDone() && converter.Shape().ShapeType() == TopAbs_FACE) {
-            return TopoDS::Face(converter.Shape());
+        if (converter.IsDone() && converter.Shape().ShapeType() == TopAbs_FACE &&
+            BRepCheck_Analyzer(converter.Shape()).IsValid()) {
+            return {TopoDS::Face(converter.Shape())};
         }
     } catch (const Standard_Failure&) {
     }
-    return face;
+    try {
+        GProp_GProps area;
+        BRepGProp::SurfaceProperties(face, area);
+        ShapeUpgrade_ShapeDivideArea divider(face);
+        divider.MaxArea() = std::abs(area.Mass()) / 4.0;
+        if (divider.Perform()) {
+            std::vector<TopoDS_Face> pieces;
+            for (TopExp_Explorer ex(divider.Result(), TopAbs_FACE); ex.More(); ex.Next()) {
+                pieces.push_back(TopoDS::Face(ex.Current()));
+            }
+            if (!pieces.empty()) {
+                return pieces;
+            }
+        }
+    } catch (const Standard_Failure&) {
+    }
+    return {face};
 }
 
 bool hasSurface(const TopoDS_Face& face) {
@@ -1647,24 +1670,26 @@ void integrateFaces(const TopoDS_Shape& shape, GProp_GProps& props,
             continue;
         }
         const bool adaptive = needsAdaptiveIntegration(original);
-        const TopoDS_Face face = adaptive ? withKnotSpans(original) : original;
-        faceIntegrand.Load(face);
-        const bool naturalBounds = face.NbChildren() == 0;
-        if (!naturalBounds) {
-            domain.Init(face);
-        }
-        if (adaptive) {
-            if (naturalBounds) {
-                integrator.Perform(faceIntegrand, kAdaptiveEps);
-            } else {
-                integrator.Perform(faceIntegrand, domain, kAdaptiveEps);
+        for (const TopoDS_Face& face :
+             adaptive ? withKnotSpans(original) : std::vector<TopoDS_Face>{original}) {
+            faceIntegrand.Load(face);
+            const bool naturalBounds = face.NbChildren() == 0;
+            if (!naturalBounds) {
+                domain.Init(face);
             }
-        } else if (naturalBounds) {
-            integrator.Perform(faceIntegrand);
-        } else {
-            integrator.Perform(faceIntegrand, domain);
+            if (adaptive) {
+                if (naturalBounds) {
+                    integrator.Perform(faceIntegrand, kAdaptiveEps);
+                } else {
+                    integrator.Perform(faceIntegrand, domain, kAdaptiveEps);
+                }
+            } else if (naturalBounds) {
+                integrator.Perform(faceIntegrand);
+            } else {
+                integrator.Perform(faceIntegrand, domain);
+            }
+            props.Add(integrator);
         }
-        props.Add(integrator);
     }
 }
 
