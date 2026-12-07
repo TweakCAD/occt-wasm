@@ -3357,11 +3357,12 @@ export class OcctKernel {
     }
 
     #curvatureDataFromEmbind(vec: EmbindVectorF64): CurvatureData {
+        // The facade returns mean, Gaussian, maximum and minimum curvature, in that order.
         const result: CurvatureData = {
-            min: vec.get(0),
-            max: vec.get(1),
-            gaussian: vec.get(2),
-            mean: vec.get(3),
+            min: vec.get(3),
+            max: vec.get(2),
+            gaussian: vec.get(1),
+            mean: vec.get(0),
         };
         vec.delete();
         return result;

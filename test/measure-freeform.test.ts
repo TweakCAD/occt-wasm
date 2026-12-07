@@ -270,3 +270,19 @@ describe("volume of a shell's offset wall", () => {
         expect(off).toBeLessThan(3e-2);
     });
 });
+
+describe("surface curvature", () => {
+    it("names each principal curvature as such", () => {
+        // A cylinder's curvatures are 1/r round it and 0 along it, a sphere's 1/r both ways; the
+        // sign follows the surface's own normal, which points away from the axis or centre.
+        const cylinder = kernel.getSubShapes(kernel.makeCylinder(10, 20), "face").find((f: number) => kernel.surfaceType(f) === "cylinder");
+        const c = kernel.surfaceCurvature(cylinder, 1, 5);
+        expect(c.min).toBeCloseTo(-0.1, 9);
+        expect(c.max).toBeCloseTo(0, 9);
+        expect(c.gaussian).toBeCloseTo(0, 9);
+        expect(c.mean).toBeCloseTo(-0.05, 9);
+        const sphere = kernel.getSubShapes(kernel.makeSphere(4), "face")[0];
+        const s = kernel.surfaceCurvature(sphere, 1, 0.3);
+        expect([s.min, s.max, s.gaussian, s.mean].map((x) => Number(x.toFixed(9)))).toEqual([-0.25, -0.25, 0.0625, -0.25]);
+    });
+});
