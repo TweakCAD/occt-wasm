@@ -89,10 +89,19 @@ describe("an inward shell deeper than the solid allows", () => {
     const failure = /operation failed, the depth is too large for this solid/;
 
     it.each([
-        ["shell", () => kernel.shell(cylinder(), flatFacesAt(cylinder(), 20), 5, TOLERANCE)],
+        [
+            "shell",
+            () => {
+                const solid = cylinder();
+                return kernel.shell(solid, flatFacesAt(solid, 20), 5, TOLERANCE);
+            },
+        ],
         [
             "shellWithJoin",
-            () => kernel.shell(cylinder(), flatFacesAt(cylinder(), 20), 5, TOLERANCE, JoinType.Intersection),
+            () => {
+                const solid = cylinder();
+                return kernel.shell(solid, flatFacesAt(solid, 20), 5, TOLERANCE, JoinType.Intersection);
+            },
         ],
         [
             "shellWithHistory",
