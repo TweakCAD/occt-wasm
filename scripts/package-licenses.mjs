@@ -41,14 +41,14 @@ function occtUrl() {
     return run("git", ["config", "--file", ".gitmodules", "submodule.occt.url"]).trim();
 }
 
-function sourceNote(tagLine) {
+function sourceNote(repository, tagLine) {
     return `Source of the WebAssembly in this package
 
 The WebAssembly includes Open CASCADE Technology (OCCT) and the occt-wasm C++
 facade, compiled with Emscripten. This software uses facilities of the Open CASCADE
 Technology software.
 
-occt-wasm:   https://github.com/andymai/occt-wasm
+occt-wasm:   ${repository}
 ${tagLine}
 OCCT:        ${occtUrl().replace(/\.git$/, "")}
 OCCT commit: ${occtCommit()}
@@ -57,7 +57,7 @@ The release tag pins that OCCT commit as its \`occt\` submodule.
 
 To build it with a changed OCCT, install Rust, emsdk 5.0.3, CMake and Ninja, then:
 
-    git clone https://github.com/andymai/occt-wasm
+    git clone ${repository}
     cd occt-wasm
     git checkout <release tag>
     git submodule update --init
@@ -80,14 +80,18 @@ Licenses
 
 function npmSourceNote() {
     const { version } = JSON.parse(read("ts", "package.json"));
-    return sourceNote(`Release tag: v${version}`);
+    // The npm package is built from TweakCAD/occt-wasm, which holds its release tags.
+    return sourceNote("https://github.com/TweakCAD/occt-wasm", `Release tag: v${version}`);
 }
 
 function crateSourceNote() {
     const version = read("crate", "Cargo.toml").match(/^version\s*=\s*"([^"]+)"/m)?.[1];
     if (!version) throw new Error("crate/Cargo.toml has no version");
     // release-please rewrites the version on the marked line in its release PR.
-    return sourceNote(`Release tag: crate-v${version}  # x-release-please-version`);
+    return sourceNote(
+        "https://github.com/andymai/occt-wasm",
+        `Release tag: crate-v${version}  # x-release-please-version`,
+    );
 }
 
 function writeNpm() {
