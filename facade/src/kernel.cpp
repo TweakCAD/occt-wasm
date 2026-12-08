@@ -1297,7 +1297,10 @@ TopoDS_Shape coveEdges(const TopoDS_Shape& given, const std::vector<TopoDS_Shape
         BRepBuilderAPI_MakeEdge circle(gp_Circ(gp_Ax2(origin, heading), radius));
         BRepOffsetAPI_MakePipeShell sweep(spine.Wire());
         sweep.SetTransitionMode(BRepBuilderAPI_RightCorner);
-        sweep.Add(BRepBuilderAPI_MakeWire(circle.Edge()).Wire());
+        // The circle sits at the chain's start, which on a closed chain is also the end of its
+        // last edge; the sweep may take it as lying there. Corrected, it stands square to the
+        // path wherever the sweep places it, instead of keeping its angle to the other edge.
+        sweep.Add(BRepBuilderAPI_MakeWire(circle.Edge()).Wire(), Standard_False, Standard_True);
         sweep.Build();
         if (!sweep.IsDone() || !sweep.MakeSolid()) {
             throw std::runtime_error("filletConcave: could not sweep a circle along the edges");
