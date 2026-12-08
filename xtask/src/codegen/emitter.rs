@@ -151,7 +151,15 @@ fn emit_fillet_like(buf: &mut String, spec: &MethodSpec) {
             let _ = writeln!(buf, "        edges.reserve({vec_name}.size());");
             let _ = writeln!(buf, "        for (uint32_t eid : {vec_name}) {{");
             let _ = writeln!(buf, "            edges.push_back(TopoDS::Edge(get(eid)));");
-            let _ = writeln!(buf, "            maker.Add({scalar_args}, edges.back());");
+            // OCCT refuses some edges as it adds them; the refused edge is the faulty one.
+            let _ = writeln!(buf, "            try {{");
+            let _ = writeln!(buf, "                maker.Add({scalar_args}, edges.back());");
+            let _ = writeln!(buf, "            }} catch (const Standard_Failure& e) {{");
+            let _ = writeln!(
+                buf,
+                "                throw std::runtime_error(std::string(\"{name}: \") + e.GetMessageString() + \" [faulty edges: \" + std::to_string(eid) + \"]\");"
+            );
+            let _ = writeln!(buf, "            }}");
             let _ = writeln!(buf, "        }}");
             match (cls, solid_param, scalar_params.first()) {
                 ("BRepFilletAPI_MakeFillet", _, _) => {
@@ -847,7 +855,14 @@ fn emit_helper_functions(buf: &mut String, methods: &[&MethodSpec]) {
             "            throw std::runtime_error(std::string(op) + \": edge \" + std::to_string(edgeIds[i]) +",
             "                                     \" has radius 0 at both ends\");",
             "        }",
-            "        maker.Add(edges[i]);",
+            "        // OCCT refuses some edges as it adds them (a contour through an edge of more",
+            "        // than two faces); the refused edge is the faulty one.",
+            "        try {",
+            "            maker.Add(edges[i]);",
+            "        } catch (const Standard_Failure& e) {",
+            "            throw std::runtime_error(std::string(op) + \": \" + e.GetMessageString() +",
+            "                                     \" [faulty edges: \" + std::to_string(edgeIds[i]) + \"]\");",
+            "        }",
             "        if (maker.Contour(edges[i]) == 0) {",
             "            throw std::runtime_error(std::string(op) + \": edge \" + std::to_string(edgeIds[i]) +",
             "                                     \" cannot be filleted (it does not join two faces of the solid)\");",

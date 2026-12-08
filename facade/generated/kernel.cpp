@@ -503,7 +503,14 @@ static void addFilletRadii(BRepFilletAPI_MakeFillet& maker, const std::vector<ui
             throw std::runtime_error(std::string(op) + ": edge " + std::to_string(edgeIds[i]) +
                                      " has radius 0 at both ends");
         }
-        maker.Add(edges[i]);
+        // OCCT refuses some edges as it adds them (a contour through an edge of more
+        // than two faces); the refused edge is the faulty one.
+        try {
+            maker.Add(edges[i]);
+        } catch (const Standard_Failure& e) {
+            throw std::runtime_error(std::string(op) + ": " + e.GetMessageString() +
+                                     " [faulty edges: " + std::to_string(edgeIds[i]) + "]");
+        }
         if (maker.Contour(edges[i]) == 0) {
             throw std::runtime_error(std::string(op) + ": edge " + std::to_string(edgeIds[i]) +
                                      " cannot be filleted (it does not join two faces of the solid)");
@@ -1967,7 +1974,11 @@ uint32_t OcctKernel::fillet(uint32_t solidId, std::vector<uint32_t> edgeIds, dou
         edges.reserve(edgeIds.size());
         for (uint32_t eid : edgeIds) {
             edges.push_back(TopoDS::Edge(get(eid)));
-            maker.Add(radius, edges.back());
+            try {
+                maker.Add(radius, edges.back());
+            } catch (const Standard_Failure& e) {
+                throw std::runtime_error(std::string("fillet: ") + e.GetMessageString() + " [faulty edges: " + std::to_string(eid) + "]");
+            }
         }
         maker.Build();
         if (!maker.IsDone()) {
@@ -1986,7 +1997,11 @@ uint32_t OcctKernel::chamfer(uint32_t solidId, std::vector<uint32_t> edgeIds, do
         edges.reserve(edgeIds.size());
         for (uint32_t eid : edgeIds) {
             edges.push_back(TopoDS::Edge(get(eid)));
-            maker.Add(distance, edges.back());
+            try {
+                maker.Add(distance, edges.back());
+            } catch (const Standard_Failure& e) {
+                throw std::runtime_error(std::string("chamfer: ") + e.GetMessageString() + " [faulty edges: " + std::to_string(eid) + "]");
+            }
         }
         maker.Build();
         if (!maker.IsDone()) {
@@ -2098,8 +2113,14 @@ uint32_t OcctKernel::chamferDistances(uint32_t solidId, std::vector<uint32_t> ed
             chamferEdges(solid, edgeIds, referenceFaceIds, distances1, distances2, false,
                          "chamferDistances", [this](uint32_t id) -> const TopoDS_Shape& { return get(id); });
         BRepFilletAPI_MakeChamfer maker(solid);
-        for (const ChamferEdge& edge : specs) {
-            addChamferEdge(maker, edge);
+        for (size_t i = 0; i < specs.size(); ++i) {
+            // OCCT refuses some edges as it adds them; the refused edge is the faulty one.
+            try {
+                addChamferEdge(maker, specs[i]);
+            } catch (const Standard_Failure& e) {
+                throw std::runtime_error(std::string("chamferDistances: ") + e.GetMessageString() +
+                                         " [faulty edges: " + std::to_string(edgeIds[i]) + "]");
+            }
         }
         checkChamferContours(solid, maker, edgeIds, specs, "chamferDistances");
         maker.Build();
@@ -2123,8 +2144,14 @@ uint32_t OcctKernel::chamferDistAngles(uint32_t solidId, std::vector<uint32_t> e
             chamferEdges(solid, edgeIds, referenceFaceIds, distances, anglesRad, true,
                          "chamferDistAngles", [this](uint32_t id) -> const TopoDS_Shape& { return get(id); });
         BRepFilletAPI_MakeChamfer maker(solid);
-        for (const ChamferEdge& edge : specs) {
-            addChamferEdge(maker, edge);
+        for (size_t i = 0; i < specs.size(); ++i) {
+            // OCCT refuses some edges as it adds them; the refused edge is the faulty one.
+            try {
+                addChamferEdge(maker, specs[i]);
+            } catch (const Standard_Failure& e) {
+                throw std::runtime_error(std::string("chamferDistAngles: ") + e.GetMessageString() +
+                                         " [faulty edges: " + std::to_string(edgeIds[i]) + "]");
+            }
         }
         checkChamferContours(solid, maker, edgeIds, specs, "chamferDistAngles");
         maker.Build();
@@ -2340,7 +2367,13 @@ uint32_t OcctKernel::simplify(uint32_t id) {
 uint32_t OcctKernel::filletVariable(uint32_t solidId, uint32_t edgeId, double startRadius, double endRadius) {
     try {
         BRepFilletAPI_MakeFillet maker(TopoDS::Solid(get(solidId)));
-        maker.Add(startRadius, endRadius, TopoDS::Edge(get(edgeId)));
+        // OCCT refuses some edges as it adds them; the refused edge is the faulty one.
+        try {
+            maker.Add(startRadius, endRadius, TopoDS::Edge(get(edgeId)));
+        } catch (const Standard_Failure& e) {
+            throw std::runtime_error(std::string("filletVariable: ") + e.GetMessageString() +
+                                     " [faulty edges: " + std::to_string(edgeId) + "]");
+        }
         maker.Build();
         if (!maker.IsDone()) {
             throw std::runtime_error("filletVariable: operation failed");
@@ -5755,7 +5788,13 @@ EvolutionData OcctKernel::filletWithHistory(uint32_t solidId, std::vector<uint32
         edges.reserve(edgeIds.size());
         for (uint32_t eid : edgeIds) {
             edges.push_back(TopoDS::Edge(get(eid)));
-            maker.Add(radius, edges.back());
+            // OCCT refuses some edges as it adds them; the refused edge is the faulty one.
+            try {
+                maker.Add(radius, edges.back());
+            } catch (const Standard_Failure& e) {
+                throw std::runtime_error(std::string("filletWithHistory: ") + e.GetMessageString() +
+                                         " [faulty edges: " + std::to_string(eid) + "]");
+            }
         }
         maker.Build();
         if (!maker.IsDone()) {
@@ -5836,7 +5875,13 @@ EvolutionData OcctKernel::chamferWithHistory(uint32_t solidId, std::vector<uint3
         edges.reserve(edgeIds.size());
         for (uint32_t eid : edgeIds) {
             edges.push_back(TopoDS::Edge(get(eid)));
-            maker.Add(distance, edges.back());
+            // OCCT refuses some edges as it adds them; the refused edge is the faulty one.
+            try {
+                maker.Add(distance, edges.back());
+            } catch (const Standard_Failure& e) {
+                throw std::runtime_error(std::string("chamferWithHistory: ") + e.GetMessageString() +
+                                         " [faulty edges: " + std::to_string(eid) + "]");
+            }
         }
         maker.Build();
         if (!maker.IsDone()) {
@@ -5889,8 +5934,14 @@ EvolutionData OcctKernel::chamferDistancesWithHistory(uint32_t solidId, std::vec
             chamferEdges(solid, edgeIds, referenceFaceIds, distances1, distances2, false,
                          "chamferDistancesWithHistory", [this](uint32_t id) -> const TopoDS_Shape& { return get(id); });
         BRepFilletAPI_MakeChamfer maker(solid);
-        for (const ChamferEdge& edge : specs) {
-            addChamferEdge(maker, edge);
+        for (size_t i = 0; i < specs.size(); ++i) {
+            // OCCT refuses some edges as it adds them; the refused edge is the faulty one.
+            try {
+                addChamferEdge(maker, specs[i]);
+            } catch (const Standard_Failure& e) {
+                throw std::runtime_error(std::string("chamferDistancesWithHistory: ") + e.GetMessageString() +
+                                         " [faulty edges: " + std::to_string(edgeIds[i]) + "]");
+            }
         }
         checkChamferContours(solid, maker, edgeIds, specs, "chamferDistancesWithHistory");
         maker.Build();
@@ -5919,8 +5970,14 @@ EvolutionData OcctKernel::chamferDistAnglesWithHistory(uint32_t solidId, std::ve
             chamferEdges(solid, edgeIds, referenceFaceIds, distances, anglesRad, true,
                          "chamferDistAnglesWithHistory", [this](uint32_t id) -> const TopoDS_Shape& { return get(id); });
         BRepFilletAPI_MakeChamfer maker(solid);
-        for (const ChamferEdge& edge : specs) {
-            addChamferEdge(maker, edge);
+        for (size_t i = 0; i < specs.size(); ++i) {
+            // OCCT refuses some edges as it adds them; the refused edge is the faulty one.
+            try {
+                addChamferEdge(maker, specs[i]);
+            } catch (const Standard_Failure& e) {
+                throw std::runtime_error(std::string("chamferDistAnglesWithHistory: ") + e.GetMessageString() +
+                                         " [faulty edges: " + std::to_string(edgeIds[i]) + "]");
+            }
         }
         checkChamferContours(solid, maker, edgeIds, specs, "chamferDistAnglesWithHistory");
         maker.Build();
